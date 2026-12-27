@@ -17,20 +17,20 @@ No Elastic, no Wazuh, no Splunk. One dependency (`pyyaml`); everything else is t
 | **Simulator** | Writes safe, fake, labelled attack logs: 25 plain attacks, 12 evasive attacks and 17 benign look-alikes, randomized by seed |
 | **Evaluation** | Detected, missed and false positives, plus precision and recall, with a held-out test split and multi-seed runs. Also tested on 99 real attack recordings from OTRF Security-Datasets |
 | **Dashboard** | Local-only web app: alert queue, evidence timeline, triage status and notes, triage history |
-| **Live mode** | Follows this PC's journald and raises alerts as they happen |
+| **Live mode** | Follows this PC's journald (Linux) or PowerShell log (Windows) and raises alerts as they happen |
 
 ## Quick start
 
 ```bash
 pip install -e ".[dev]"            # Python 3.11+
-pytest -q                          # 116 tests
+pytest -q                          # 124 tests
 
 python -m minisoc simulate         # write fake labelled logs to data/sim/
 python -m minisoc evaluate         # -> reports/evaluation.md
 python -m minisoc detect --data data/sim
 python -m minisoc dashboard        # http://127.0.0.1:8765/
 
-python -m minisoc live             # watch this PC (sshd + sudo via journald, no sudo needed)
+python -m minisoc live             # watch this PC (Linux: sshd + sudo; Windows: PowerShell; no root/admin needed)
 ```
 
 ## Architecture
@@ -162,9 +162,16 @@ All of these have tests.
 
 ```bash
 python -m minisoc live              # journald: sshd, sshd-session (OpenSSH 10), sudo
-python -m minisoc live --since -1h  # replay the last hour first
+python -m minisoc live --since=-1h  # replay the last hour first
 python -m minisoc live --auditd     # also follow audit.log via `sudo tail` (asks for your password)
 ```
+
+**On Windows**, the same command follows the PowerShell log (event 4104, script blocks), checking for new events every 2 seconds. It needs no administrator rights. `--since` accepts `-30m`, `-1h`, `-2d` or `today`.
+
+- Only the *Suspicious PowerShell script block* rule can fire. The logon and process rules need the Security log or Sysmon, which live mode does not read.
+- Unless Script Block Logging is turned on, Windows records only the scripts it finds suspicious itself, so some matching scripts never reach the log.
+- PowerShell 7 (`pwsh`) writes to a separate log, which is not followed.
+- Expect false positives from tools that run PowerShell in the background with `Invoke-Expression` or `FromBase64String`.
 
 One reader thread per source puts events on a queue, and a single worker feeds the stateful engine, so no locks are needed. Correlation windows that can no longer fire are pruned every 500 events.
 
@@ -214,7 +221,7 @@ Tests enforce all of this.
 - **Command-line rules only.** There are no behaviour rules yet (process access, network connections, parent/child process chains), and that is the main reason for the low recall on evasive and real attacks.
 - **Partial Sigma support.** It supports the modifiers `contains`, `startswith`, `endswith`, `all`, `re`, `cidr` and `exists`, but not `windash`, `base64offset`, `re|i` or placeholders. Correlation conditions support `gte` and `gt` only.
 - **Time order.** Correlation assumes events arrive in time order. Batch mode sorts them (two passes, so it streams in about 160 MB of memory even on 759,000 events); live sources are close to ordered already.
-- **Not built yet:** live auditd process monitoring (needs root plus an `execve` audit rule) and live mode on Windows.
+- **Not built yet:** live auditd process monitoring (needs root plus an `execve` audit rule) and live logon and process monitoring on Windows.
 
 ## Project layout
 
@@ -230,7 +237,7 @@ minisoc/
   dashboard.py   local web dashboard
   live.py        live mode
 rules/           base/, linux/, windows/, correlation/  (Sigma YAML)
-tests/           116 tests
+tests/           124 tests
 reports/         generated evaluation reports
 ```
 

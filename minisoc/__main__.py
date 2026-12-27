@@ -4,7 +4,7 @@
   detect      parse a log folder, run the rules, store alerts in the dashboard database
   evaluate    score detections against ground truth
   otrf        download and convert OTRF Security-Datasets recordings
-  live        watch this PC's own logs (journald; --auditd for audit.log via sudo)
+  live        watch this PC's own logs (journald, or the PowerShell log on Windows)
   dashboard   local web dashboard on http://127.0.0.1:8765/
 """
 import argparse
