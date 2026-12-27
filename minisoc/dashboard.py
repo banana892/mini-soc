@@ -12,6 +12,7 @@ import html
 import json
 import re
 import secrets
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
 
@@ -20,38 +21,45 @@ from .store import LEVELS, STATUSES, Store
 
 HOST = "127.0.0.1"
 MAX_BODY = 10_000
+THEMES = ("light", "dark")
+LOCAL_PAGE = re.compile(r"/(alert/\d+)?(\?[!-~]*)?")  # where the theme switch may redirect: our own pages only
 KEY_FIELDS = ["event_action", "outcome", "user", "src_ip", "target_user", "reason", "EventID", "LogonType",
               "TargetUserName", "IpAddress", "Image", "ParentImage", "OriginalFileName", "User"]
 CODE_FIELDS = ["CommandLine", "ScriptBlockText"]
 
 CSS = """
 :root{--bg:#EEF2F5;--card:#fff;--ink:#1B2733;--muted:#566474;--line:#D5DDE5;--teal:#0F5C63;--teal-soft:#E1EEEF;
---critical:#B3261E;--high:#B04E0B;--medium:#9A6B00;--low:#5B6B7F;
+--critical:#B3261E;--high:#B04E0B;--medium:#946700;--low:#5B6B7F;
+--closed:#F6F8FA;--code:#F4F7F9;--on-teal:#fff;--on-ink:#fff;color-scheme:light;
 --sans:"Adwaita Sans","Inter","Noto Sans",system-ui,sans-serif;--mono:"Adwaita Mono","Noto Sans Mono",ui-monospace,monospace}
+:root[data-theme=dark]{--bg:#11181F;--card:#1B2530;--ink:#E4EAF0;--muted:#A3B1BF;--line:#3A4957;--teal:#6CC5CC;--teal-soft:#1E3A3E;
+--critical:#FF8A80;--high:#FFA366;--medium:#E5BC4B;--low:#A9B7C6;
+--closed:#161F28;--code:#131B23;--on-teal:#0B1A1C;--on-ink:#11181F;color-scheme:dark}
 *{box-sizing:border-box}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .skip{position:absolute;left:-9999px}.skip:focus{left:24px;top:8px;background:var(--card);padding:6px 12px;border-radius:6px}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans)}
 a{color:var(--teal)} a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
 .wrap{max-width:1180px;margin:0 auto;padding:28px 24px 64px}
-header.top{display:flex;align-items:baseline;gap:24px;flex-wrap:wrap;margin-bottom:20px}
+header.top{display:flex;align-items:baseline;gap:10px 24px;flex-wrap:wrap;margin-bottom:20px}
 header.top h1{font-size:22px;margin:0;font-weight:700}
 header.top h1 a{color:inherit;text-decoration:none}
-.tabs{display:flex;gap:6px;flex-wrap:wrap}
+form.theme{margin:0 0 0 auto}
+.tabs{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap}
 .tabs a{padding:5px 12px;border-radius:999px;text-decoration:none;color:var(--muted);border:1px solid transparent}
 .tabs a b{color:var(--ink);font-weight:600;margin-left:4px}
 .tabs a.on{background:var(--card);border-color:var(--line);color:var(--ink)}
 form.filters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
 select,input[type=search],textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
 input[type=search]{flex:1;min-width:200px}
-button{font:inherit;background:var(--teal);color:#fff;border:0;border-radius:6px;padding:7px 16px;cursor:pointer}
+button{font:inherit;background:var(--teal);color:var(--on-teal);border:0;border-radius:6px;padding:7px 16px;cursor:pointer}
 button.quiet{background:var(--card);color:var(--teal);border:1px solid var(--line)}
 table.queue{width:100%;border-collapse:separate;border-spacing:0 6px}
 .queue th{font-size:13px;font-weight:600;color:var(--muted);text-align:left;padding:0 12px}
 .queue td{background:var(--card);padding:11px 12px;vertical-align:top}
 .queue td:first-child{border-left:5px solid var(--sev);border-radius:6px 0 0 6px}
 .queue td:last-child{border-radius:0 6px 6px 0}
-.queue tr.closed td{background:#F6F8FA}
+.queue tr.closed td{background:var(--closed)}
 .queue .t{font-weight:600;color:var(--ink);text-decoration:none}
 .queue .t:hover{text-decoration:underline}
 .sev{color:var(--sev);font-weight:700}
@@ -60,7 +68,7 @@ table.queue{width:100%;border-collapse:separate;border-spacing:0 6px}
 .tech a{display:inline-block;margin:0 4px 2px 0;padding:0 6px;border-radius:4px;background:var(--teal-soft);text-decoration:none;font-size:13px}
 .kv{color:var(--muted);font-size:14px} td.kv{white-space:nowrap} .kv b{color:var(--ink);font-weight:600}
 .pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:13px;border:1px solid var(--line);white-space:nowrap}
-.pill.new{background:var(--ink);color:#fff;border-color:var(--ink)}
+.pill.new{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
 .pill.true_positive{border-color:var(--critical);color:var(--critical)}
 .empty{background:var(--card);border-radius:8px;padding:28px;color:var(--muted)}
 .back{display:inline-block;margin-bottom:12px}
@@ -84,7 +92,7 @@ dl.facts dt{color:var(--muted)} dl.facts dd{margin:0}
 .story .count{color:var(--ink)}
 .story li.key::before{background:var(--sev);width:16px;height:16px;left:-27px;top:4px}
 .story .flag{margin:0 0 2px;font-weight:700;color:var(--sev);font-size:17px}
-.story pre{font:13.5px/1.45 var(--mono);background:#F4F7F9;border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:6px 0;white-space:pre-wrap;word-break:break-all}
+.story pre{font:13.5px/1.45 var(--mono);background:var(--code);border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:6px 0;white-space:pre-wrap;word-break:break-all}
 .story details{font-size:13px;color:var(--muted)}
 .story details pre{max-height:260px;overflow:auto}
 .note{font-size:14px;color:var(--muted)}
@@ -119,26 +127,34 @@ def who(alert):
     return " ".join(f"{e(k)} <b>{e(v)}</b>" for k, v in pairs.items())
 
 
-def page(title, body):
+def page(title, body, theme="light"):
     if "id=main" not in body:
         body = f"<main id=main>{body}</main>"
-    return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
+    return (f'<!doctype html><html lang="en" data-theme="{theme}"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} · Mini SOC</title>'
             f'<style>{CSS}</style></head><body><a class=skip href="#main">Skip to main content</a>'
             f"<div class=wrap>{body}</div></body></html>")
 
 
-def header(counts, active):
+def theme_form(theme, token, here):
+    """A plain form, because the CSP forbids scripts. `here` is the page to come back to."""
+    other = "light" if theme == "dark" else "dark"
+    return (f'<form class=theme method=post action="/theme"><input type=hidden name=token value="{e(token)}">'
+            f'<input type=hidden name=next value="{e(here)}">'
+            f'<button class=quiet name=theme value={other}>{other.title()} mode</button></form>')
+
+
+def header(counts, active, theme, token, here):
     tabs = [("open", "Open", counts["new"] + counts["investigating"])] + \
            [(k, label, counts[k]) for k, label in STATUSES.items()] + [("all", "All", sum(counts.values()))]
     links = "".join(f'<a href="/?{urlencode({"status": k})}"' + (' class=on aria-current=page' if k == active else "") +
                     f'>{e(label)} <b>{n}</b><span class=vh> alert{"s" if n != 1 else ""}</span></a>'
                     for k, label, n in tabs)
     return (f'<header class=top><h1><a href="/">Mini SOC alert queue</a></h1>'
-            f'<nav class=tabs aria-label="Filter by status">{links}</nav></header><main id=main>')
+            f'{theme_form(theme, token, here)}<nav class=tabs aria-label="Filter by status">{links}</nav></header><main id=main>')
 
 
-def queue_page(store, query):
+def queue_page(store, query, theme="light", token="", here="/"):
     status = query.get("status", "open")
     level, q = query.get("level", ""), query.get("q", "").strip()[:200]
     alerts = store.list(None if status == "all" else status, level or None, q or None)
@@ -149,10 +165,11 @@ def queue_page(store, query):
                f'<option value="">Any severity</option>{level_opts}</select>'
                f'<input type=search name=q value="{e(q)}" placeholder="Search rule, host, user, IP or technique" aria-label="Search">'
                f'<button class=quiet>Filter</button></form>')
+    head = header(store.counts(), status, theme, token, here)
     if not alerts:
         hint = "Run <code>python -m minisoc detect --data data/sim</code> to load alerts." if not sum(store.counts().values()) \
             else "No alerts match these filters."
-        return page("Alert queue", header(store.counts(), status) + filters + f"<div class=empty role=status>{hint}</div></main>")
+        return page("Alert queue", head + filters + f"<div class=empty role=status>{hint}</div></main>", theme)
     rows = []
     for a in alerts:
         closed = " closed" if a["status"] in ("true_positive", "false_positive") else ""
@@ -164,7 +181,7 @@ def queue_page(store, query):
             f'<td><span class="pill {e(a["status"])}">{e(STATUSES.get(a["status"], a["status"]))}</span></td></tr>')
     table = ('<table class=queue><caption class=vh>Alerts, newest first</caption><thead><tr><th>Time</th><th>Alert</th><th>Severity</th><th>ATT&amp;CK</th>'
              f'<th>Evidence</th><th>Status</th></tr></thead><tbody>{"".join(rows)}</tbody></table>')
-    return page("Alert queue", header(store.counts(), status) + filters + table + "</main>")
+    return page("Alert queue", head + filters + table + "</main>", theme)
 
 
 def _signature(ev):
@@ -199,7 +216,7 @@ def evidence_item(run, level):
             f'<details><summary>Full event<span class=vh>, {when(ev.get("timestamp"))}</span></summary><pre>{e(json.dumps(ev, indent=2, default=str))}</pre></details></li>')
 
 
-def alert_page(store, rules, alert_id, token, saved=False):
+def alert_page(store, rules, alert_id, token, saved=False, theme="light"):
     a = store.get(alert_id)
     if not a:
         return None
@@ -225,10 +242,10 @@ def alert_page(store, rules, alert_id, token, saved=False):
     more = f"<p class=note>Showing the last {shown} of {a['count']} events.</p>" if a["count"] > shown else ""
     story = (f'<section class="card story" aria-labelledby=story-h><h3 id=story-h>What happened, event by event</h3>{more}<ol>'
              f'{"".join(evidence_item(run, a["level"]) for run in collapse(a["evidence"]))}</ol></section></main>')
-    body = (header(store.counts(), "") + '<a class=back href="/">Back to the queue</a>'
+    body = (header(store.counts(), "", theme, token, f"/alert/{a['id']}") + '<a class=back href="/">Back to the queue</a>'
             f'<div class=case><article class=card><span class="pill {e(a["status"])}">{e(STATUSES.get(a["status"]))}</span>'
             f'<h2>{e(a["title"])}</h2><p>{e(doc.get("description", ""))}</p>{fp_text}{facts}</article>{triage}</div>{story}')
-    return page(a["title"], body)
+    return page(a["title"], body, theme)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -237,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # keep the terminal quiet
         pass
 
-    def _send(self, code, body="", ctype="text/html; charset=utf-8", location=None):
+    def _send(self, code, body="", ctype="text/html; charset=utf-8", location=None, cookie=None):
         data = body.encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -245,10 +262,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; "
                                                     "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
+        # not "no-referrer": browsers then send "Origin: null" with our own forms, and do_POST refuses them
+        self.send_header("Referrer-Policy", "same-origin")
         self.send_header("Cache-Control", "no-store")
         if location:
             self.send_header("Location", location)
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(data)
 
@@ -256,41 +276,56 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
 
+    def _theme(self):
+        try:
+            saved = SimpleCookie(self.headers.get("Cookie", "")).get("theme")
+        except CookieError:
+            saved = None
+        return "dark" if saved and saved.value == "dark" else "light"
+
     def do_GET(self):
         if not self._host_ok():
             return self._send(421, "Wrong host", "text/plain")
         url = urlparse(self.path)
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
-        store = self.server.store
+        store, theme = self.server.store, self._theme()
         if url.path == "/":
-            return self._send(200, queue_page(store, query))
+            return self._send(200, queue_page(store, query, theme, self.server.token, self.path))
         if url.path == "/api/alerts":
             return self._send(200, json.dumps(store.list(query.get("status"), query.get("level"), query.get("q"))),
                               "application/json")
         m = re.fullmatch(r"/alert/(\d+)", url.path)
         if m:
-            body = alert_page(store, self.server.rules, int(m[1]), self.server.token, saved="saved" in query)
-            return self._send(200, body) if body else self._send(404, page("Not found", "<p>No such alert.</p>"))
-        self._send(404, page("Not found", '<p>Nothing here. <a href="/">Go to the queue</a>.</p>'))
+            body = alert_page(store, self.server.rules, int(m[1]), self.server.token, saved="saved" in query, theme=theme)
+            return self._send(200, body) if body else self._send(404, page("Not found", "<p>No such alert.</p>", theme))
+        self._send(404, page("Not found", '<p>Nothing here. <a href="/">Go to the queue</a>.</p>', theme))
 
     def do_POST(self):
         port = self.server.server_address[1]
         origin = self.headers.get("Origin")
         if not self._host_ok() or (origin and origin not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}")):
             return self._send(403, "Cross-origin request refused", "text/plain")
-        m = re.fullmatch(r"/alert/(\d+)/status", urlparse(self.path).path)
+        path = urlparse(self.path).path
+        m = re.fullmatch(r"/alert/(\d+)/status", path)
         length = int(self.headers.get("Content-Length") or 0)
-        if not m or length > MAX_BODY:
-            return self._send(404 if not m else 413, "Bad request", "text/plain")
+        found = m or path == "/theme"
+        if not found or length > MAX_BODY:
+            return self._send(404 if not found else 413, "Bad request", "text/plain")
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode("utf-8", "replace")).items()}
         if not hmac.compare_digest(form.get("token", ""), self.server.token):
             return self._send(403, "Missing or wrong form token: reload the page and try again.", "text/plain")
+        if path == "/theme":
+            if form.get("theme") not in THEMES:
+                return self._send(400, "Unknown theme", "text/plain")
+            here = form.get("next", "")
+            return self._send(303, location=here if LOCAL_PAGE.fullmatch(here) else "/",
+                              cookie=f"theme={form['theme']}; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly")
         try:
             ok = self.server.store.set_status(int(m[1]), form.get("status", ""), form.get("note", ""))
         except ValueError as err:
             return self._send(400, str(err), "text/plain")
         if not ok:
-            return self._send(404, page("Not found", "<p>No such alert.</p>"))
+            return self._send(404, page("Not found", "<p>No such alert.</p>", self._theme()))
         self._send(303, location=f"/alert/{m[1]}?saved=1")  # post/redirect/get: refresh won't resubmit
 
 
