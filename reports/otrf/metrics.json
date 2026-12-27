@@ -1,0 +1,21 @@
+{
+  "all": {
+    "alerts": 113,
+    "true_positive_alerts": 113,
+    "false_positive_alerts": 0,
+    "precision": 1.0,
+    "recall": 0.465,
+    "f1": 0.635,
+    "malicious_scenarios": 99,
+    "detected": 46,
+    "missed": 53,
+    "recall_plain_attacks": 0.465,
+    "recall_evasive_attacks": null,
+    "in_scope_scenarios": 11,
+    "recall_in_scope": 0.545,
+    "recall_matching_technique": 0.04,
+    "recall_in_scope_matching": 0.364,
+    "benign_scenarios": 0,
+    "benign_flagged": 0
+  }
+}

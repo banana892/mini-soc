@@ -1,0 +1,14 @@
+title: SSH login failed
+id: 8fbe1f02-81c5-5cfc-896e-9b49d117fd72
+name: ssh_login_failed
+description: Base rule for correlation. One failed SSH password or key attempt.
+status: stable
+logsource:
+  product: linux
+  service: sshd
+detection:
+  selection:
+    event_action: ssh_login
+    outcome: failure
+  condition: selection
+level: informational

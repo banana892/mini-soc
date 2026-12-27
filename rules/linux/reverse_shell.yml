@@ -1,0 +1,25 @@
+title: Reverse shell command line
+id: 1995573f-2f66-590b-8c86-b76a2d5f3821
+name: reverse_shell
+description: Classic reverse shell patterns (bash /dev/tcp, nc -e, mkfifo pipes, python pty).
+status: stable
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|contains:
+      - /dev/tcp/
+      - /dev/udp/
+      - 'nc -e '
+      - 'ncat -e '
+      - 'nc.traditional -e '
+      - mkfifo /tmp/
+      - pty.spawn(
+  condition: selection
+falsepositives:
+  - Unlikely
+level: high
+tags:
+  - attack.execution
+  - attack.t1059.004

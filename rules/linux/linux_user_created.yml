@@ -1,0 +1,25 @@
+title: Local user created or added to an admin group
+id: 23fa3e28-6cd0-5ca6-8aef-5db38dd54e62
+name: linux_user_created
+description: useradd/adduser, or usermod adding a user to wheel/sudo.
+status: stable
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_add:
+    Image|endswith:
+      - /useradd
+      - /adduser
+  selection_priv:
+    Image|endswith: /usermod
+    CommandLine|contains:
+      - wheel
+      - sudo
+  condition: 1 of selection_*
+falsepositives:
+  - Onboarding a new employee
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1136.001

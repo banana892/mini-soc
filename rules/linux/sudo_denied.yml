@@ -1,0 +1,22 @@
+title: Sudo denied - not in sudoers or repeated wrong password
+id: 82ee12f4-13a3-5c0b-af5d-d8adfd11966c
+name: sudo_denied
+description: A user tried sudo without permission, or failed the password three times.
+status: stable
+logsource:
+  product: linux
+  service: sudo
+detection:
+  selection:
+    event_action: sudo_command
+    outcome: failure
+    reason|contains:
+      - NOT in sudoers
+      - incorrect password attempt
+  condition: selection
+falsepositives:
+  - A user who forgot their password
+level: medium
+tags:
+  - attack.privilege-escalation
+  - attack.t1548.003

@@ -1,0 +1,19 @@
+title: Interactive root shell through sudo
+id: dbf70cf9-f287-51f1-be75-ecc6f02a0a55
+name: sudo_root_shell
+description: sudo was used to start a shell (sudo bash, sudo su, sudo -i).
+status: stable
+logsource:
+  product: linux
+  service: sudo
+detection:
+  selection:
+    outcome: success
+    CommandLine|re: '^\S*/(bash|sh|zsh|dash|su)( -| -i| -l| -s)?$'
+  condition: selection
+falsepositives:
+  - Administrators who prefer a root shell
+level: low
+tags:
+  - attack.privilege-escalation
+  - attack.t1548.003

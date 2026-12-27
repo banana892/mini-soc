@@ -1,0 +1,20 @@
+title: Successful Windows logon after brute force
+id: 9ef24d1d-384d-5507-ac93-f6d889eb9c1c
+name: windows_success_after_brute_force
+description: A brute force alert, then a successful network/RDP logon for the same user and IP within 30 minutes.
+status: stable
+correlation:
+  type: temporal_ordered
+  rules:
+    - brute_force
+    - windows_logon_success
+  group-by:
+    - src_ip
+    - user
+  timespan: 30m
+level: critical
+tags:
+  - attack.credential-access
+  - attack.t1110
+  - attack.initial-access
+  - attack.t1078

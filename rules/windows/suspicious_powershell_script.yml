@@ -1,0 +1,27 @@
+title: Suspicious PowerShell script block
+id: 89fdf713-5b04-5581-921f-0aef42ce8d81
+name: suspicious_powershell_script
+description: Event 4104 script text with download-cradle, in-memory execution or credential-theft markers.
+status: stable
+logsource:
+  product: windows
+  category: ps_script
+detection:
+  selection:
+    ScriptBlockText|contains:
+      - Invoke-Mimikatz
+      - sekurlsa::
+      - DownloadString(
+      - Net.WebClient
+      - IEX (
+      - IEX(
+      - Invoke-Expression
+      - FromBase64String(
+      - AmsiUtils
+  condition: selection
+falsepositives:
+  - Admin scripts that use Invoke-Expression
+level: medium
+tags:
+  - attack.execution
+  - attack.t1059.001

@@ -1,0 +1,22 @@
+title: File downloaded into a temp directory
+id: e73ccb03-be8e-530b-9d19-54791959b310
+name: download_to_temp
+description: curl/wget saves a file into /tmp, /var/tmp or /dev/shm, a common malware staging spot.
+status: stable
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_tool:
+    Image|endswith:
+      - /curl
+      - /wget
+  selection_dest:
+    CommandLine|re: '\s(-o|-O|--output|--output-document)(\s+|=)(/tmp/|/var/tmp/|/dev/shm/)'
+  condition: selection_tool and selection_dest
+falsepositives:
+  - Build scripts that use /tmp as scratch space
+level: medium
+tags:
+  - attack.command-and-control
+  - attack.t1105

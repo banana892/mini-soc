@@ -1,0 +1,18 @@
+title: Windows user account created
+id: 6e996447-4807-5897-8ecb-7421f637c860
+name: windows_user_created
+description: Event 4720, a user account was created.
+status: stable
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4720
+  condition: selection
+falsepositives:
+  - IT staff onboarding users
+level: medium
+tags:
+  - attack.persistence
+  - attack.t1136.001

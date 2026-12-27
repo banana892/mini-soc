@@ -1,0 +1,16 @@
+title: Windows network logon succeeded
+id: 1fa7b0bf-86ce-520c-b035-5aee884f9fcf
+name: windows_logon_success
+description: Base rule for correlation. Event 4624 over the network (type 3) or RDP (type 10).
+status: stable
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4624
+    LogonType:
+      - 3
+      - 10
+  condition: selection
+level: informational

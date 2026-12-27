@@ -1,0 +1,13 @@
+title: Windows logon failed
+id: 53fff7e3-0507-5369-8e59-024bb20dd8f7
+name: windows_logon_failed
+description: Base rule for correlation. Event 4625, an account failed to log on.
+status: stable
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 4625
+  condition: selection
+level: informational

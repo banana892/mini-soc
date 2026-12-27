@@ -1,0 +1,23 @@
+title: Windows discovery command
+id: 77bf8e65-b4da-5943-b476-06d01faf740c
+name: windows_discovery_command
+description: Base rule for correlation. One system/user/domain discovery command. Harmless alone.
+status: stable
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    Image|endswith:
+      - \whoami.exe
+      - \ipconfig.exe
+      - \systeminfo.exe
+      - \net.exe
+      - \net1.exe
+      - \nltest.exe
+      - \quser.exe
+      - \hostname.exe
+      - \netstat.exe
+      - \tasklist.exe
+  condition: selection
+level: informational

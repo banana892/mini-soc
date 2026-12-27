@@ -1,0 +1,20 @@
+title: Successful SSH login after brute force
+id: ffbd9224-c496-52d1-b0f2-570e307f7aa9
+name: ssh_success_after_brute_force
+description: A brute force alert, then a successful SSH login for the same user and IP within 30 minutes.
+status: stable
+correlation:
+  type: temporal_ordered
+  rules:
+    - brute_force
+    - ssh_login_success
+  group-by:
+    - src_ip
+    - user
+  timespan: 30m
+level: critical
+tags:
+  - attack.credential-access
+  - attack.t1110
+  - attack.initial-access
+  - attack.t1078

@@ -1,0 +1,23 @@
+title: Burst of discovery commands
+id: 30b0343b-6635-5361-9ae3-30ded8bf0d7a
+name: discovery_burst
+description: 5 or more discovery commands by one user on one host within 2 minutes, typical right after a break-in.
+status: stable
+correlation:
+  type: event_count
+  rules:
+    - linux_discovery_command
+    - windows_discovery_command
+  group-by:
+    - host
+    - User
+  timespan: 2m
+  condition:
+    gte: 5
+falsepositives:
+  - An administrator troubleshooting a machine
+level: medium
+tags:
+  - attack.discovery
+  - attack.t1033
+  - attack.t1082

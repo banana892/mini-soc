@@ -1,0 +1,22 @@
+title: Brute force against one account
+id: e43f510b-ad2c-5bb2-a522-52159f281294
+name: brute_force
+description: 10 or more failed logins for the same user from the same IP within 5 minutes (SSH or Windows).
+status: stable
+correlation:
+  type: event_count
+  rules:
+    - ssh_login_failed
+    - windows_logon_failed
+  group-by:
+    - src_ip
+    - user
+  timespan: 5m
+  condition:
+    gte: 10
+falsepositives:
+  - A script with a stale saved password
+level: high
+tags:
+  - attack.credential-access
+  - attack.t1110.001

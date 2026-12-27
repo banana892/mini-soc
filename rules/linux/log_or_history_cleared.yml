@@ -1,0 +1,35 @@
+title: Shell history or system logs cleared
+id: 5860bde8-1ebe-5d93-b052-3c125f2613f0
+name: log_or_history_cleared
+description: Deleting shell history or files under /var/log, vacuuming the journal, or disabling history.
+status: stable
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection_delete_tool:
+    Image|endswith:
+      - /rm
+      - /shred
+      - /truncate
+      - /unlink
+  selection_delete_target:
+    CommandLine|contains:
+      - .bash_history
+      - .zsh_history
+      - /var/log/
+  selection_other:
+    CommandLine|contains:
+      - history -c
+      - journalctl --vacuum
+      - HISTFILE=/dev/null
+      - unset HISTFILE
+      - auditctl -D
+  condition: (selection_delete_tool and selection_delete_target) or selection_other
+falsepositives:
+  - Administrators freeing disk space under /var/log
+level: high
+tags:
+  - attack.defense-evasion
+  - attack.t1070.002
+  - attack.t1070.003

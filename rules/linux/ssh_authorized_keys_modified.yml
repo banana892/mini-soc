@@ -1,0 +1,27 @@
+title: SSH authorized_keys modified
+id: 0a93464b-7b28-5389-adb3-151038ff0736
+name: ssh_authorized_keys_modified
+description: A process writes to .ssh/authorized_keys, giving key-based backdoor access.
+status: stable
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|contains: .ssh/authorized_keys
+  filter_readers:
+    Image|endswith:
+      - /cat
+      - /less
+      - /more
+      - /head
+      - /tail
+      - /grep
+      - /ssh-keygen
+  condition: selection and not filter_readers
+falsepositives:
+  - ssh-copy-id by the account owner
+level: high
+tags:
+  - attack.persistence
+  - attack.t1098.004

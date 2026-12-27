@@ -1,0 +1,20 @@
+title: Access to the shadow password file
+id: a686b873-654b-502c-8c91-d6e21076c83d
+name: shadow_file_access
+description: A command line names /etc/shadow or /etc/gshadow (password hashes).
+status: stable
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    CommandLine|contains:
+      - /etc/shadow
+      - /etc/gshadow
+  condition: selection
+falsepositives:
+  - Backup scripts
+level: high
+tags:
+  - attack.credential-access
+  - attack.t1003.008

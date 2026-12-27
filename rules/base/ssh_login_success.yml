@@ -1,0 +1,14 @@
+title: SSH login succeeded
+id: d42017f4-cf0d-5c0f-a311-4dc2a86af77a
+name: ssh_login_success
+description: Base rule for correlation. A successful SSH login.
+status: stable
+logsource:
+  product: linux
+  service: sshd
+detection:
+  selection:
+    event_action: ssh_login
+    outcome: success
+  condition: selection
+level: informational

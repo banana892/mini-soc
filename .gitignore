@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+# generated or downloaded data; external data may contain real usernames, hosts and IPs
+data/
+*.db

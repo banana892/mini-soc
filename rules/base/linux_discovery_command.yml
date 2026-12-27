@@ -1,0 +1,23 @@
+title: Linux discovery command
+id: 69781aff-b5ee-5b6e-af66-d9866fe4e1b0
+name: linux_discovery_command
+description: Base rule for correlation. One system/user discovery command. Harmless alone.
+status: stable
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    Image|endswith:
+      - /whoami
+      - /id
+      - /uname
+      - /hostname
+      - /ifconfig
+      - /netstat
+      - /ss
+      - /last
+      - /lsb_release
+      - /getent
+  condition: selection
+level: informational
