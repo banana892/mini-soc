@@ -233,3 +233,7 @@ rules/           base/, linux/, windows/, correlation/  (Sigma YAML)
 tests/           116 tests
 reports/         generated evaluation reports
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). The OTRF Security-Datasets are not included in this repository; `python -m minisoc otrf` downloads them from their own project, under their own license.
