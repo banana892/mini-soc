@@ -23,7 +23,7 @@ No Elastic, no Wazuh, no Splunk. One dependency (`pyyaml`); everything else is t
 
 ```bash
 pip install -e ".[dev]"            # Python 3.11+
-pytest -q                          # 124 tests
+pytest -q                          # 128 tests
 
 python -m minisoc simulate         # write fake labelled logs to data/sim/
 python -m minisoc evaluate         # -> reports/evaluation.md
@@ -146,6 +146,7 @@ The stricter "same technique" metric was added so these don't count. The rules c
 
 - **The queue** filters by status, severity and free text. Severity is shown by colour *and* as a word.
 - **The alert page** shows what the rule detects, its known false positives, ATT&CK links and an evidence timeline. Runs of identical events collapse into one entry ("10 events, 07:18:00 to 07:18:41"), and the moment that matters is highlighted ("The login succeeded.").
+- **Light and dark mode.** The button at the top right switches the theme, and the choice is remembered in a cookie.
 - **Triage** statuses are New, Investigating, Confirmed attack and False alarm, with a note. Every change is kept in a history.
 
 **Security.** Log data is written by attackers; an SSH username can be `<script>…`.
@@ -156,7 +157,7 @@ The stricter "same technique" metric was added so these don't count. The rules c
 
 All of these have tests.
 
-**Accessibility.** The dashboard has a skip link, landmarks, a named table, a labelled search, and grouped radio buttons with a legend. All text passes WCAG AA contrast (4.5:1). Checked through Chrome's accessibility tree; not yet tested with a real screen reader.
+**Accessibility.** The dashboard has a skip link, landmarks, a named table, a labelled search, and grouped radio buttons with a legend. All text passes WCAG AA contrast (4.5:1) in both themes. Checked through Chrome's accessibility tree; not yet tested with a real screen reader.
 
 ## Live mode
 
@@ -237,7 +238,7 @@ minisoc/
   dashboard.py   local web dashboard
   live.py        live mode
 rules/           base/, linux/, windows/, correlation/  (Sigma YAML)
-tests/           124 tests
+tests/           128 tests
 reports/         generated evaluation reports
 ```
 

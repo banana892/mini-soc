@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 
 import pytest
 
-from minisoc.dashboard import make_server
+from minisoc.dashboard import CSS, make_server
 from minisoc.engine import detect, load_engine
 from minisoc.parsers import load_dir
 from minisoc.simulate import main as simulate
@@ -86,6 +86,64 @@ def test_post_without_token_or_cross_origin_is_refused(server):
     assert req(server, "POST", "/alert/1/status", {"token": token, "status": "false_positive"}, evil)[0] == 403
     assert req(server, "POST", "/alert/1/status", {"token": token, "status": "bogus"})[0] == 400
     assert server.store.get(1)["status"] == "new"
+
+
+def test_browser_form_posts_carry_our_origin(server):
+    # With "no-referrer" browsers send "Origin: null" for our own forms, which do_POST must refuse.
+    assert req(server, "GET", "/alert/1")[1]["Referrer-Policy"] == "same-origin"
+    token = server.token
+    form = {"token": token, "status": "investigating"}
+    assert req(server, "POST", "/alert/1/status", form, {"Origin": "null"})[0] == 403
+    assert req(server, "POST", "/alert/1/status", form, {"Origin": f"http://127.0.0.1:{server.server_address[1]}"})[0] == 303
+
+
+def switch(srv, theme, next="/", token=None, headers=None):
+    return req(srv, "POST", "/theme", {"token": token or srv.token, "theme": theme, "next": next}, headers)
+
+
+def test_theme_switch_is_remembered_on_every_page(server):
+    for path in ("/", "/alert/1", "/nope"):
+        assert 'data-theme="light"' in req(server, "GET", path)[2]
+    code, headers, _ = switch(server, "dark", "/?status=all&q=203.0.113")
+    assert code == 303 and headers["Location"] == "/?status=all&q=203.0.113"
+    cookie = headers["Set-Cookie"].split(";")[0]
+    for path in ("/", "/?q=nothing-matches", "/alert/1", "/nope"):
+        assert 'data-theme="dark"' in req(server, "GET", path, headers={"Cookie": cookie})[2]
+    body = req(server, "GET", "/alert/1", headers={"Cookie": cookie})[2]
+    assert "Light mode</button>" in body and 'name=next value="/alert/1"' in body
+    assert "theme=light" in switch(server, "light")[1]["Set-Cookie"]
+
+
+def test_theme_switch_refuses_forged_requests_and_foreign_redirects(server):
+    assert switch(server, "dark", token="wrong")[0] == 403
+    assert switch(server, "dark", headers={"Origin": "http://evil.example"})[0] == 403
+    assert switch(server, "neon")[0] == 400
+    for bad in ("//evil.example", "https://evil.example", "/\\evil.example", "/?a\r\nSet-Cookie: x=1", ""):
+        code, headers, _ = switch(server, "dark", bad)
+        assert code == 303 and headers["Location"] == "/"
+    body = req(server, "GET", "/", headers={"Cookie": 'theme="><script>'})[2]
+    assert 'data-theme="light"' in body and "<script" not in body
+
+
+def test_both_themes_meet_wcag_aa_contrast():
+    def lum(c):
+        c = "".join(x * 2 for x in c) if len(c) == 3 else c
+        r, g, b = (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
+                   for v in (int(c[i:i + 2], 16) / 255 for i in (0, 2, 4)))
+        return .2126 * r + .7152 * g + .0722 * b
+
+    def colours(selector):
+        return dict(re.findall(r"--([\w-]+):#(\w+)", CSS.split(selector + "{", 1)[1].split("}", 1)[0]))
+
+    light, dark = colours(":root"), colours(":root[data-theme=dark]")
+    assert light.keys() == dark.keys()
+    pairs = [(fg, bg) for bg in ("card", "closed") for fg in ("ink", "muted", "teal", "critical", "high", "medium", "low")]
+    pairs += [("ink", "bg"), ("muted", "bg"), ("teal", "bg"), ("teal", "teal-soft"), ("ink", "code"),
+              ("on-teal", "teal"), ("on-ink", "ink")]
+    for name, t in (("light", light), ("dark", dark)):
+        for fg, bg in pairs:
+            hi, lo = sorted((lum(t[fg]), lum(t[bg])), reverse=True)
+            assert (hi + .05) / (lo + .05) >= 4.5, (name, fg, bg)
 
 
 def test_dns_rebinding_host_header_refused(server):
